@@ -3,43 +3,121 @@
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>BLOCK FPS 3D — AK + Block Arms + Block Bots</title>
+  <title>Night Shift FPS — City + AK + FNAF HUD</title>
   <style>
-    html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,Segoe UI,Arial}
+    html,body{margin:0;height:100%;overflow:hidden;background:#000}
     canvas{display:block}
 
-    #ui{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.85)}
-    #hudTop{
-      position:absolute;left:12px;top:10px;display:flex;gap:10px;flex-wrap:wrap;
-      background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);
-      padding:8px 10px;border-radius:12px;font-weight:800
+    /* FNAF-ish UI (pixel/CRT vibe) */
+    :root{
+      --ui-bg: rgba(0,0,0,.55);
+      --ui-border: rgba(255,255,255,.22);
+      --ui-text: #e9eefc;
+      --ui-dim: rgba(233,238,252,.75);
+      --ui-accent: #9fd0ff;
+      --ui-warn: #ffd37a;
+      --ui-danger: #ff7070;
     }
-    #hint{
-      position:absolute;left:12px;bottom:12px;max-width:min(640px,92vw);
-      background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.18);
-      padding:10px 12px;border-radius:12px;line-height:1.35;font-size:14px;opacity:.95
+    #ui{position:fixed;inset:0;pointer-events:none;color:var(--ui-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
+      letter-spacing:.6px;
+      text-shadow:0 2px 12px rgba(0,0,0,.9);
     }
+
+    /* CRT overlays */
+    #vignette{position:fixed;inset:0;pointer-events:none;
+      background:radial-gradient(circle at 50% 45%, rgba(0,0,0,0) 0%, rgba(0,0,0,.25) 55%, rgba(0,0,0,.65) 100%);
+      mix-blend-mode:multiply;
+    }
+    #scanlines{position:fixed;inset:0;pointer-events:none;opacity:.20;
+      background:repeating-linear-gradient(to bottom,
+        rgba(0,0,0,.0) 0px,
+        rgba(0,0,0,.0) 2px,
+        rgba(0,0,0,.10) 3px
+      );
+    }
+    #noise{position:fixed;inset:0;pointer-events:none;opacity:.06;
+      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-size:240px 240px;
+      mix-blend-mode:overlay;
+    }
+
+    /* Crosshair */
     #cross{
       position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-      width:16px;height:16px;opacity:.95
+      width:18px;height:18px;opacity:.95
     }
-    #cross:before,#cross:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border-radius:2px}
-    #cross:before{width:16px;height:2px}
-    #cross:after{width:2px;height:16px}
+    #cross:before,#cross:after{content:"";position:absolute;left:50%;top:50%;
+      transform:translate(-50%,-50%);background:#fff;border-radius:2px}
+    #cross:before{width:18px;height:2px}
+    #cross:after{width:2px;height:18px}
 
-    #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;transition:opacity .06s linear}
+    /* Bottom FNAF bar */
+    #bar{
+      position:absolute;left:14px;right:14px;bottom:12px;
+      height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+      background:var(--ui-bg);
+      border:1px solid var(--ui-border);
+      border-radius:14px;
+      padding:10px 12px;
+      box-shadow:0 20px 80px rgba(0,0,0,.55);
+    }
 
+    .leftPack,.rightPack{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .chip{
+      display:flex;align-items:center;gap:8px;
+      padding:6px 10px;border-radius:10px;
+      background:rgba(0,0,0,.35);
+      border:1px solid rgba(255,255,255,.12);
+      font-weight:900;font-size:12px;
+    }
+    .chip b{font-size:13px}
+    .dim{color:var(--ui-dim)}
+    .danger{color:var(--ui-danger)}
+
+    /* Usage bars like FNAF */
+    .usage{display:flex;align-items:center;gap:8px}
+    .bars{display:flex;gap:5px}
+    .barSeg{
+      width:18px;height:12px;border-radius:3px;
+      border:1px solid rgba(255,255,255,.18);
+      background:rgba(255,255,255,.06);
+    }
+    .barSeg.on{background:rgba(159,208,255,.85);border-color:rgba(159,208,255,.9)}
+    .barSeg.warn{background:rgba(255,211,122,.9);border-color:rgba(255,211,122,.95)}
+    .barSeg.bad{background:rgba(255,112,112,.9);border-color:rgba(255,112,112,.95)}
+
+    /* Big “FNAF-ish” buttons */
+    #btnRow{display:flex;gap:10px;align-items:center}
+    .uiBtn{
+      pointer-events:auto;
+      font-family:inherit;
+      font-weight:1000;
+      letter-spacing:1px;
+      font-size:12px;
+      padding:8px 12px;
+      border-radius:10px;
+      background:rgba(0,0,0,.55);
+      border:1px solid rgba(255,255,255,.22);
+      color:var(--ui-text);
+      cursor:pointer;
+    }
+    .uiBtn:hover{filter:brightness(1.15)}
+    .uiBtn:active{transform:translateY(1px)}
+
+    /* Menus */
     .overlay{
       position:fixed;inset:0;display:none;align-items:center;justify-content:center;
-      background:radial-gradient(circle at 50% 25%, rgba(120,160,255,.25), rgba(0,0,0,.86));
-      color:#fff;text-align:center;padding:20px
+      background:radial-gradient(circle at 50% 25%, rgba(120,170,255,.22), rgba(0,0,0,.86));
+      color:#fff;text-align:center;padding:20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace;
+      letter-spacing:.7px;
     }
     .overlay.show{display:flex}
     .card{
-      pointer-events:auto;
-      width:min(700px,94vw);
-      background:rgba(0,0,0,.45);
-      border:1px solid rgba(255,255,255,.20);
+      width:min(760px,94vw);
+      background:rgba(0,0,0,.55);
+      border:1px solid rgba(255,255,255,.22);
       border-radius:18px;
       padding:18px 18px 14px;
       box-shadow:0 25px 120px rgba(0,0,0,.65);
@@ -48,16 +126,25 @@
     .card p{margin:6px 0 10px;opacity:.92}
     .btnRow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
     .btn{
-      background:#111827;border:1px solid rgba(255,255,255,.18);color:#fff;
-      padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:900;
-      min-width:170px
+      background:#0b1220;border:1px solid rgba(255,255,255,.22);color:#fff;
+      padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:1000;
+      min-width:180px
     }
-    .btn:hover{filter:brightness(1.12)}
-    .small{opacity:.78;font-size:13px;line-height:1.35}
+    .btn:hover{filter:brightness(1.14)}
+    .small{opacity:.8;font-size:13px;line-height:1.4}
     .pill{
       display:inline-block;padding:2px 8px;border-radius:999px;
-      border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.25);
-      font-weight:900
+      border:1px solid rgba(255,255,255,.20);background:rgba(0,0,0,.25);
+      font-weight:1000
+    }
+
+    #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;transition:opacity .06s linear}
+    #topHint{
+      position:absolute;left:14px;top:12px;
+      padding:8px 10px;border-radius:12px;
+      background:rgba(0,0,0,.35);
+      border:1px solid rgba(255,255,255,.18);
+      font-weight:900;font-size:12px;
     }
   </style>
 </head>
@@ -65,18 +152,20 @@
   <!-- MENU -->
   <div id="menu" class="overlay show">
     <div class="card">
-      <h1>BLOCK FPS 3D</h1>
-      <p>Style blocky (Minecraft vibe mais plus clean) + AK low-poly + bots blocky.</p>
+      <h1>Night Shift — City FPS</h1>
+      <p>HUD style “FNAF”, ville + routes, ciel bleu + soleil, AK + bras Roblox, bots blocky plus clean.</p>
       <p class="small">
         <span class="pill">WASD</span> bouger • <span class="pill">SHIFT</span> courir • <span class="pill">ESPACE</span> sauter •
-        <span class="pill">CLIC</span> tirer • <span class="pill">R</span> reload • <span class="pill">ESC</span> pause/menu
+        <span class="pill">CLIC</span> tirer • <span class="pill">R</span> reload • <span class="pill">ESC</span> pause
       </p>
       <div class="btnRow">
         <button id="btnPlay" class="btn">JOUER</button>
         <button id="btnHow" class="btn">AIDE</button>
       </div>
       <p id="howText" class="small" style="display:none;margin-top:10px">
-        Tire sur les bots. Plus tu fais de score, plus ça spawn. Si PV=0 → Game Over.
+        - Les bots rush (et tapent).<br/>
+        - “Power” descend quand tu tires / reload / cours (FNAF vibe).<br/>
+        - Plus le score monte, plus ça spawn.
       </p>
     </div>
   </div>
@@ -85,7 +174,7 @@
   <div id="pause" class="overlay">
     <div class="card">
       <h1>PAUSE</h1>
-      <p class="small">Reprends ou retourne au menu.</p>
+      <p class="small">Reprendre ou retour menu.</p>
       <div class="btnRow">
         <button id="btnResume" class="btn">REPRENDRE</button>
         <button id="btnToMenu" class="btn">MENU</button>
@@ -107,21 +196,48 @@
 
   <!-- UI -->
   <div id="ui">
-    <div id="hudTop">
-      <div>PV: <span id="hp">100</span></div>
-      <div>Score: <span id="score">0</span></div>
-      <div>Bots: <span id="enemies">0</span></div>
-      <div>Ammo: <span id="ammo">30/120</span></div>
-    </div>
+    <div id="topHint">Clique dans le jeu pour capturer la souris • ESC pause</div>
     <div id="cross"></div>
-    <div id="hint">Clique pour capturer la souris • ESC pause • R reload • SHIFT courir</div>
+
+    <div id="bar">
+      <div class="leftPack">
+        <div class="chip">Night: <b id="night">1</b></div>
+        <div class="chip">Time: <b id="time">12 AM</b></div>
+        <div class="chip">HP: <b id="hp">100</b></div>
+        <div class="chip">Ammo: <b id="ammo">30/150</b></div>
+        <div class="chip">Score: <b id="score">0</b></div>
+      </div>
+
+      <div class="rightPack">
+        <div class="chip">
+          <span class="dim">Power:</span> <b id="power">100%</b>
+        </div>
+
+        <div class="usage chip">
+          <span class="dim">Usage:</span>
+          <div class="bars" id="usageBars">
+            <div class="barSeg"></div><div class="barSeg"></div><div class="barSeg"></div><div class="barSeg"></div>
+          </div>
+        </div>
+
+        <div id="btnRow">
+          <button id="btnPause" class="uiBtn">PAUSE</button>
+          <button id="btnMenu" class="uiBtn">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+    <div id="noise"></div>
   </div>
+
   <div id="flash"></div>
 
   <script type="module">
     import * as THREE from "https://unpkg.com/three@0.160.0/build/three.module.js";
 
-    // ---------- UI
+    // UI refs
     const menu = document.getElementById("menu");
     const pause = document.getElementById("pause");
     const over  = document.getElementById("over");
@@ -132,20 +248,25 @@
     const btnToMenu2= document.getElementById("btnToMenu2");
     const btnHow = document.getElementById("btnHow");
     const howText = document.getElementById("howText");
+    const btnPause = document.getElementById("btnPause");
+    const btnMenu = document.getElementById("btnMenu");
 
+    const uiNight = document.getElementById("night");
+    const uiTime = document.getElementById("time");
     const uiHP = document.getElementById("hp");
-    const uiScore = document.getElementById("score");
-    const uiEnemies = document.getElementById("enemies");
     const uiAmmo = document.getElementById("ammo");
+    const uiScore = document.getElementById("score");
+    const uiPower = document.getElementById("power");
+    const usageBars = document.getElementById("usageBars").children;
     const flash = document.getElementById("flash");
 
     btnHow.onclick = () => howText.style.display = (howText.style.display==="none" ? "block":"none");
 
-    // ---------- State
+    // State
     const State = { MENU:"MENU", PLAY:"PLAY", PAUSE:"PAUSE", OVER:"OVER" };
     let state = State.MENU;
 
-    // ---------- Audio (synth)
+    // Audio (synth)
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     const audio = { ctx:null, master:null };
     function ensureAudio(){
@@ -178,150 +299,154 @@
         if(slide!==0) o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),t0+dur);
         src=o;
       }
-
       src.connect(g); g.connect(audio.master);
       src.start(t0); src.stop(t0+dur);
     }
-    function sfxShoot(){
-      beep({type:"square",freq:170,dur:0.06,gain:0.22,slide:-70});
-      beep({type:"triangle",freq:900,dur:0.03,gain:0.12,slide:-500});
-      beep({noise:true,dur:0.04,gain:0.08});
-    }
-    function sfxReload(){
-      beep({type:"square",freq:230,dur:0.06,gain:0.18,slide:80});
-      setTimeout(()=>beep({type:"square",freq:160,dur:0.07,gain:0.18,slide:-40}), 120);
-      setTimeout(()=>beep({type:"triangle",freq:520,dur:0.05,gain:0.10,slide:-120}), 250);
-    }
-    function sfxHit(){
-      beep({type:"sawtooth",freq:120,dur:0.07,gain:0.18,slide:-20});
-      beep({noise:true,dur:0.05,gain:0.08});
-    }
-    function sfxMenu(){
-      beep({type:"triangle",freq:520,dur:0.06,gain:0.12,slide:120});
-    }
+    const sfx = {
+      menu(){ beep({type:"triangle",freq:520,dur:0.06,gain:0.12,slide:120}); },
+      shoot(){
+        beep({type:"square",freq:175,dur:0.06,gain:0.22,slide:-65});
+        beep({type:"triangle",freq:980,dur:0.03,gain:0.12,slide:-520});
+        beep({noise:true,dur:0.04,gain:0.08});
+      },
+      reload(){
+        beep({type:"square",freq:240,dur:0.06,gain:0.18,slide:80});
+        setTimeout(()=>beep({type:"square",freq:165,dur:0.07,gain:0.18,slide:-40}), 120);
+        setTimeout(()=>beep({type:"triangle",freq:520,dur:0.05,gain:0.10,slide:-120}), 250);
+      },
+      hit(){
+        beep({type:"sawtooth",freq:120,dur:0.07,gain:0.18,slide:-20});
+        beep({noise:true,dur:0.05,gain:0.08});
+      }
+    };
 
-    // ---------- Three basic
+    // Renderer/Scene/Camera
     const renderer = new THREE.WebGLRenderer({ antialias:true });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.2;
+    renderer.toneMappingExposure = 1.35;
     document.body.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0xbad6ff, 60, 380);
+    scene.fog = new THREE.Fog(0xa9d6ff, 160, 1200);
 
-    const camera = new THREE.PerspectiveCamera(78, innerWidth/innerHeight, 0.1, 800);
-    camera.position.set(0, 1.8, 18);
+    const camera = new THREE.PerspectiveCamera(78, innerWidth/innerHeight, 0.1, 2000);
+    camera.position.set(0, 1.85, 12);
 
-    // Sky gradient (big sphere)
-    const skyGeo = new THREE.SphereGeometry(600, 32, 16);
-    const skyMat = new THREE.MeshBasicMaterial({ color:0x9fd0ff, side:THREE.BackSide });
+    // Sky + BIG SUN
+    const skyGeo = new THREE.SphereGeometry(1400, 32, 16);
+    const skyMat = new THREE.MeshBasicMaterial({ color:0x86c7ff, side:THREE.BackSide });
     const sky = new THREE.Mesh(skyGeo, skyMat);
     scene.add(sky);
 
-    // Lights (more luminous)
-    const hemi = new THREE.HemisphereLight(0xe6f2ff, 0x334455, 1.05);
+    // Sun disk (sprite-ish billboard)
+    const sunDiscMat = new THREE.MeshBasicMaterial({ color:0xfff3c1, transparent:true, opacity:0.95 });
+    const sunDisc = new THREE.Mesh(new THREE.CircleGeometry(60, 64), sunDiscMat);
+    sunDisc.position.set(450, 520, -900);
+    scene.add(sunDisc);
+
+    // Lights (BRIGHT)
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x335566, 1.25);
     scene.add(hemi);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.35);
-    sun.position.set(60, 120, 30);
+    const sun = new THREE.DirectionalLight(0xffffff, 1.85);
+    sun.position.set(300, 520, -700);
     scene.add(sun);
 
-    // Ground grid texture (canvas)
-    function makeGridTexture(){
-      const c = document.createElement("canvas");
-      c.width = 512; c.height = 512;
-      const g = c.getContext("2d");
-
-      // base grass-ish
-      g.fillStyle = "#2d4b35";
-      g.fillRect(0,0,512,512);
-
-      // noise speckles
-      for(let i=0;i<8000;i++){
-        const x = (Math.random()*512)|0;
-        const y = (Math.random()*512)|0;
-        const v = 120 + Math.random()*60;
-        g.fillStyle = `rgba(${v|0},${(v+30)|0},${(v-20)|0},0.08)`;
-        g.fillRect(x,y,1,1);
-      }
-
-      // grid lines
-      g.strokeStyle = "rgba(0,0,0,0.25)";
-      g.lineWidth = 2;
-      for(let x=0;x<=512;x+=64){
-        g.beginPath(); g.moveTo(x,0); g.lineTo(x,512); g.stroke();
-      }
-      for(let y=0;y<=512;y+=64){
-        g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke();
-      }
-      // stronger lines
-      g.strokeStyle = "rgba(255,255,255,0.08)";
-      g.lineWidth = 3;
-      for(let x=0;x<=512;x+=128){
-        g.beginPath(); g.moveTo(x,0); g.lineTo(x,512); g.stroke();
-      }
-      for(let y=0;y<=512;y+=128){
-        g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke();
-      }
-
-      const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(18,18);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
-      return tex;
+    // Ground + roads (CITY)
+    const solids = [];
+    function mat(color, rough=0.9, metal=0){
+      return new THREE.MeshStandardMaterial({ color, roughness:rough, metalness:metal });
     }
 
-    const groundTex = makeGridTexture();
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(900, 900, 1, 1),
-      new THREE.MeshStandardMaterial({ map:groundTex, roughness:1, metalness:0 })
-    );
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400,2400), mat(0x4a7a55, 1.0, 0.0));
     ground.rotation.x = -Math.PI/2;
-    ground.position.y = 0;
     scene.add(ground);
 
-    // Map / decor (blocky, colorful)
-    const solids = [];
-    function addBlock(x,y,z, sx,sy,sz, color=0x3a3a55){
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(sx,sy,sz),
-        new THREE.MeshStandardMaterial({ color, roughness:0.9 })
-      );
+    // Road grid
+    function addRoad(x,z,w,h){
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w,h), mat(0x2a2e35, 1.0, 0.0));
+      m.rotation.x = -Math.PI/2;
+      m.position.set(x, 0.01, z);
+      scene.add(m);
+      // road is walkable so not solid
+      return m;
+    }
+    // main avenues
+    addRoad(0, 0, 420, 1600);
+    addRoad(0, 0, 1600, 420);
+    // secondary streets
+    for(let i=-3;i<=3;i++){
+      if(i===0) continue;
+      addRoad(i*260, 0, 220, 1600);
+      addRoad(0, i*260, 1600, 220);
+    }
+
+    // Sidewalk blocks (low curb)
+    function addBlock(x,y,z,sx,sy,sz,color){
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz), mat(color, 0.95, 0.0));
       m.position.set(x,y,z);
       scene.add(m);
       solids.push(m);
       return m;
     }
 
-    // Walls (arena)
-    addBlock(0, 3, -85, 200, 8, 3, 0x2e2e45);
-    addBlock(0, 3,  85, 200, 8, 3, 0x2e2e45);
-    addBlock(-100,3, 0, 3, 8, 170, 0x2e2e45);
-    addBlock( 100,3, 0, 3, 8, 170, 0x2e2e45);
-
-    // Buildings + cover
-    addBlock(-50, 6, -25, 22, 12, 20, 0x3c4c7a);
-    addBlock( 45, 5,  30, 24, 10, 18, 0x6a3c7a);
-    addBlock(  0, 4,  10, 14,  8, 12, 0x3c7a63);
-
-    addBlock(-20, 1.2,  0,  8, 2.4, 8, 0x6a5a3c);
-    addBlock( 20, 1.2, -5,  8, 2.4, 8, 0x6a5a3c);
-    addBlock(  0, 1.2, -25, 10, 2.4, 6, 0x6a5a3c);
-
-    // Some "trees" blocky
-    function addTree(x,z){
-      addBlock(x, 1.6, z, 1.4, 3.2, 1.4, 0x5a3b2a);     // trunk
-      addBlock(x, 4.2, z, 4.8, 4.0, 4.8, 0x2f7a3a);     // leaves
-      addBlock(x+1.2, 5.0, z-0.8, 3.0, 2.4, 3.0, 0x2c6e35);
-    }
-    for(let i=0;i<14;i++){
-      addTree(THREE.MathUtils.randFloat(-80,80), THREE.MathUtils.randFloat(-70,70));
+    // City buildings
+    function addBuilding(x,z, sx, sy, sz, baseColor){
+      const b = addBlock(x, sy/2, z, sx, sy, sz, baseColor);
+      // windows (emissive-ish fake): add thin brighter strips
+      const winMat = new THREE.MeshStandardMaterial({ color:0x9fd0ff, roughness:0.4, metalness:0.2, emissive:new THREE.Color(0x2a3a55), emissiveIntensity:0.35 });
+      const rows = Math.max(2, Math.floor(sy/14));
+      const cols = Math.max(2, Math.floor(sx/10));
+      for(let r=0;r<rows;r++){
+        for(let c=0;c<cols;c++){
+          if(Math.random()<0.45) continue;
+          const w = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.0, 0.12), winMat);
+          const px = (c-(cols-1)/2)* (sx/(cols));
+          const py = (r-(rows-1)/2)* (sy/(rows)) + sy/2;
+          w.position.set(x+px, py, z+sz/2+0.06);
+          scene.add(w);
+        }
+      }
+      return b;
     }
 
-    // -------- Pointer lock
+    // Layout buildings around roads
+    const colors = [0x3b4c7a,0x6a3c7a,0x3c7a63,0x7a5a3c,0x404a55];
+    for(let bx=-3; bx<=3; bx++){
+      for(let bz=-3; bz<=3; bz++){
+        // keep center open (spawn area)
+        if(Math.abs(bx)<=1 && Math.abs(bz)<=1) continue;
+        const x = bx*260 + (Math.random()*40-20);
+        const z = bz*260 + (Math.random()*40-20);
+        // avoid roads centerline
+        if(Math.abs(x)<210 || Math.abs(z)<210) {
+          // place on corners instead
+          const ox = (bx>=0?1:-1)*120;
+          const oz = (bz>=0?1:-1)*120;
+          const xx = x + ox;
+          const zz = z + oz;
+          const sx = 60 + Math.random()*60;
+          const sz = 60 + Math.random()*60;
+          const sy = 70 + Math.random()*180;
+          addBuilding(xx, zz, sx, sy, sz, colors[(Math.random()*colors.length)|0]);
+        } else {
+          const sx = 60 + Math.random()*60;
+          const sz = 60 + Math.random()*60;
+          const sy = 70 + Math.random()*180;
+          addBuilding(x, z, sx, sy, sz, colors[(Math.random()*colors.length)|0]);
+        }
+      }
+    }
+
+    // Boundaries (invisible-ish walls)
+    addBlock(0, 10, -1100, 2400, 20, 30, 0x1a1d22);
+    addBlock(0, 10,  1100, 2400, 20, 30, 0x1a1d22);
+    addBlock(-1100,10, 0, 30, 20, 2400, 0x1a1d22);
+    addBlock( 1100,10, 0, 30, 20, 2400, 0x1a1d22);
+
+    // Pointer lock
     let isLocked = false;
     function requestLock(){ renderer.domElement.requestPointerLock(); }
     document.addEventListener("pointerlockchange", ()=>{
@@ -332,22 +457,19 @@
       if(state===State.PLAY && !isLocked) requestLock();
     });
 
-    // -------- Controls
+    // Controls
     const keys = new Set();
     addEventListener("keydown",(e)=>{
       keys.add(e.code);
-
       if(e.code==="Escape"){
         if(state===State.PLAY) setState(State.PAUSE);
         else if(state===State.PAUSE) setState(State.PLAY);
       }
-      if(e.code==="KeyR"){
-        if(state===State.PLAY) startReload();
-      }
+      if(e.code==="KeyR"){ if(state===State.PLAY) startReload(); }
     });
     addEventListener("keyup",(e)=>keys.delete(e.code));
 
-    // mouse look
+    // Mouse look
     let yaw=0, pitch=0;
     const sens=0.0022;
     addEventListener("mousemove",(e)=>{
@@ -357,122 +479,134 @@
       pitch = Math.max(-1.35, Math.min(1.35, pitch));
     });
 
-    // -------- Player
+    // Player
     const player = {
-      pos: new THREE.Vector3(0, 1.8, 18),
+      pos: new THREE.Vector3(0, 1.85, 120),
       vel: new THREE.Vector3(),
-      radius: 0.38,
+      radius: 0.42,
       onGround:false,
-      hp:100,
+      hp:100
     };
 
-    // -------- Weapon (AK vibe, blocky)
+    // “FNAF power” system (usage)
+    const powerSys = {
+      power: 100,       // %
+      usage: 1,         // 1..4
+      drainBase: 0.002, // per second at usage 1
+    };
+
+    function setUsage(u){
+      powerSys.usage = Math.max(1, Math.min(4, u));
+      // update UI segments
+      for(let i=0;i<usageBars.length;i++){
+        const seg = usageBars[i];
+        seg.className = "barSeg";
+        if(i < powerSys.usage){
+          seg.classList.add("on");
+          if(powerSys.usage>=3) seg.classList.add("warn");
+          if(powerSys.usage>=4) seg.classList.add("bad");
+        }
+      }
+    }
+    setUsage(1);
+
+    // Weapon (AK)
     const weapon = {
       magSize: 30,
       ammoInMag: 30,
-      reserve: 120,
-      fireRate: 11, // faster than before
+      reserve: 150,
+      fireRate: 11,
       reloading:false,
       reloadTime: 1.35,
       lastShot: 0,
       recoil: 0,
       recoilVel: 0,
     };
+    function updateAmmoUI(){ uiAmmo.textContent = `${weapon.ammoInMag}/${weapon.reserve}`; }
 
-    function updateAmmoUI(){
-      uiAmmo.textContent = `${weapon.ammoInMag}/${weapon.reserve}`;
-    }
-
-    // Viewmodel: ALWAYS blocky, fixed, no bugs
+    // Viewmodel: Roblox arms + more “real AK” lowpoly
     const view = new THREE.Group();
     camera.add(view);
     scene.add(camera);
 
-    // Materials
-    const skinMat   = new THREE.MeshStandardMaterial({ color:0xd4a27a, roughness:0.95 });
-    const sleeveMat = new THREE.MeshStandardMaterial({ color:0x1b2a45, roughness:1 });
-    const akMat     = new THREE.MeshStandardMaterial({ color:0x2b2f36, roughness:0.55, metalness:0.25 });
-    const woodMat   = new THREE.MeshStandardMaterial({ color:0x7a4a2a, roughness:0.9, metalness:0.0 });
-    const blackMat  = new THREE.MeshStandardMaterial({ color:0x101215, roughness:0.95 });
+    const skinMat = new THREE.MeshStandardMaterial({ color:0xd4a27a, roughness:0.95 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color:0x121a2b, roughness:1.0 });
+    const akMetal = new THREE.MeshStandardMaterial({ color:0x1b1f26, roughness:0.55, metalness:0.25 });
+    const akBlack = new THREE.MeshStandardMaterial({ color:0x0f1115, roughness:0.95, metalness:0.05 });
+    const akWood  = new THREE.MeshStandardMaterial({ color:0x7a4a2a, roughness:0.9, metalness:0.0 });
 
-    function makeBlockArm(side=1){
-      const grp = new THREE.Group();
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.22,0.55,0.22), sleeveMat);
+    function makeRobloxArm(side=1){
+      const g = new THREE.Group();
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.62,0.24), sleeveMat);
       sleeve.position.set(0,0,0);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.20,0.26), skinMat);
-      hand.position.set(0, -0.36, 0.08);
-      grp.add(sleeve, hand);
-      grp.rotation.z = 0.55 * side;
-      return grp;
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.22,0.28), skinMat);
+      hand.position.set(0, -0.40, 0.10);
+      g.add(sleeve, hand);
+      g.rotation.z = 0.62 * side;
+      return g;
     }
+    const armL = makeRobloxArm(-1);
+    const armR = makeRobloxArm( 1);
 
-    const armL = makeBlockArm(-1);
-    const armR = makeBlockArm( 1);
-
-    // AK model (low poly, blocky but recognizable)
+    // AK detailed (still made of blocks/cylinders)
     const gun = new THREE.Group();
 
-    // receiver
-    const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.28,0.18,0.75), akMat);
-    receiver.position.set(0.02, 0.02, -0.20);
-    gun.add(receiver);
+    function addMesh(geo, mat, x,y,z, rx=0,ry=0,rz=0){
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x,y,z);
+      m.rotation.set(rx,ry,rz);
+      gun.add(m);
+      return m;
+    }
 
-    // barrel
-    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.10,0.10,0.65), akMat);
-    barrel.position.set(0.08, 0.03, -0.78);
-    gun.add(barrel);
+    // receiver + dust cover
+    addMesh(new THREE.BoxGeometry(0.30,0.18,0.78), akMetal,  0.02, 0.02, -0.25);
+    addMesh(new THREE.BoxGeometry(0.28,0.10,0.56), akBlack,  0.02, 0.12, -0.25);
 
-    // muzzle
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.12,0.12), blackMat);
-    muzzle.position.set(0.08, 0.03, -1.12);
-    gun.add(muzzle);
+    // barrel + gas tube
+    addMesh(new THREE.BoxGeometry(0.10,0.10,0.70), akMetal,  0.09, 0.03, -0.86);
+    addMesh(new THREE.BoxGeometry(0.06,0.06,0.46), akBlack,  0.09, 0.12, -0.76);
 
-    // front sight
-    const sight = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.10,0.10), blackMat);
-    sight.position.set(0.08, 0.10, -1.00);
-    gun.add(sight);
+    // front sight + muzzle
+    addMesh(new THREE.BoxGeometry(0.08,0.12,0.10), akBlack,  0.09, 0.12, -1.06);
+    addMesh(new THREE.BoxGeometry(0.12,0.12,0.12), akBlack,  0.09, 0.03, -1.20);
+
+    // rear sight block
+    addMesh(new THREE.BoxGeometry(0.10,0.08,0.12), akBlack,  0.00, 0.12, -0.02);
 
     // stock
-    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.16,0.40), akMat);
-    stock.position.set(-0.18, 0.03, 0.20);
-    gun.add(stock);
+    addMesh(new THREE.BoxGeometry(0.30,0.16,0.44), akMetal, -0.20, 0.03,  0.18);
+    addMesh(new THREE.BoxGeometry(0.18,0.12,0.18), akBlack, -0.34, 0.03,  0.34);
 
     // handguard (wood)
-    const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.24,0.16,0.32), woodMat);
-    handguard.position.set(0.08, 0.00, -0.55);
-    gun.add(handguard);
+    addMesh(new THREE.BoxGeometry(0.26,0.16,0.34), akWood,   0.10, 0.00, -0.60);
 
-    // grip
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.22,0.16), akMat);
-    grip.position.set(0.10, -0.18, -0.10);
-    grip.rotation.x = -0.25;
-    gun.add(grip);
+    // pistol grip
+    addMesh(new THREE.BoxGeometry(0.12,0.24,0.16), akBlack,  0.11,-0.20, -0.12, -0.25,0,0);
 
-    // magazine (curve vibe with 2 blocks)
-    const mag1 = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.20,0.16), akMat);
-    mag1.position.set(0.06, -0.22, -0.22);
-    mag1.rotation.x = 0.20;
-    gun.add(mag1);
+    // magazine (more curved look = 3 blocks)
+    addMesh(new THREE.BoxGeometry(0.12,0.20,0.16), akMetal,  0.06,-0.22, -0.30,  0.18,0,0);
+    addMesh(new THREE.BoxGeometry(0.12,0.18,0.16), akMetal,  0.06,-0.36, -0.24,  0.42,0,0);
+    addMesh(new THREE.BoxGeometry(0.12,0.16,0.16), akMetal,  0.06,-0.48, -0.14,  0.62,0,0);
 
-    const mag2 = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.18,0.16), akMat);
-    mag2.position.set(0.06, -0.38, -0.18);
-    mag2.rotation.x = 0.50;
-    gun.add(mag2);
+    // charging handle (side)
+    addMesh(new THREE.BoxGeometry(0.04,0.06,0.14), akBlack, -0.12,0.08, -0.10);
+    addMesh(new THREE.BoxGeometry(0.06,0.04,0.06), akBlack, -0.16,0.08, -0.02);
 
-    // muzzle flash (plane)
+    // muzzle flash plane
     const muzzleFlashMat = new THREE.MeshBasicMaterial({ color:0xfff0b3, transparent:true, opacity:0, side:THREE.DoubleSide });
-    const muzzleFlash = new THREE.Mesh(new THREE.PlaneGeometry(0.26,0.22), muzzleFlashMat);
-    muzzleFlash.position.set(0.08, 0.05, -1.20);
+    const muzzleFlash = new THREE.Mesh(new THREE.PlaneGeometry(0.30,0.26), muzzleFlashMat);
+    muzzleFlash.position.set(0.09, 0.06, -1.28);
     gun.add(muzzleFlash);
 
-    // place viewmodel (COD style)
-    armL.position.set(-0.30, -0.32, -0.60);
-    armR.position.set( 0.30, -0.32, -0.60);
-    gun.position.set(0.18, -0.32, -0.70);
-    gun.rotation.set(0.08, -0.08, 0.0);
+    // place viewmodel
+    armL.position.set(-0.31, -0.34, -0.62);
+    armR.position.set( 0.31, -0.34, -0.62);
+    gun.position.set(0.20, -0.34, -0.78);
+    gun.rotation.set(0.08, -0.10, 0.0);
     view.add(armL, armR, gun);
 
-    // -------- Raycast
+    // Shooting ray
     const ray = new THREE.Raycaster();
 
     addEventListener("mousedown",(e)=>{
@@ -497,19 +631,20 @@
       updateAmmoUI();
 
       ensureAudio(); audio.ctx.resume?.();
-      sfxShoot();
+      sfx.shoot();
 
-      flash.style.opacity = "0.06";
+      // power usage spike
+      powerSys.power = Math.max(0, powerSys.power - 0.18);
+
+      flash.style.opacity = "0.055";
       setTimeout(()=>flash.style.opacity="0", 50);
 
-      muzzleFlashMat.opacity = 0.95;
+      muzzleFlashMat.opacity = 0.98;
       setTimeout(()=>muzzleFlashMat.opacity=0, 55);
 
-      // recoil
       weapon.recoil += 0.95;
-      pitch += 0.018;
+      pitch += 0.016;
 
-      // ray
       const dir = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
       ray.set(camera.position, dir);
       const hits = ray.intersectObjects(enemies.flatMap(e=>e.parts), false);
@@ -518,7 +653,7 @@
         const enemy = enemies.find(en => en.parts.includes(hitObj));
         if(enemy){
           enemy.hp -= 45;
-          sfxHit();
+          sfx.hit();
           if(enemy.hp<=0){
             killEnemy(enemy);
             score += 10;
@@ -535,9 +670,10 @@
 
       weapon.reloading = true;
       ensureAudio(); audio.ctx.resume?.();
-      sfxReload();
+      sfx.reload();
 
-      // reload anim (drop + twist + back)
+      powerSys.power = Math.max(0, powerSys.power - 0.35);
+
       const t0 = performance.now();
       const dur = weapon.reloadTime*1000;
 
@@ -547,12 +683,12 @@
         const k = Math.min(1, t);
         const e = k<0.5 ? (2*k*k) : (1 - Math.pow(-2*k+2,2)/2);
 
-        gun.position.y = -0.32 - 0.22*e;
-        gun.rotation.x = 0.08 + 0.32*e;
-        gun.rotation.z = 0.00 + 0.22*e;
+        gun.position.y = -0.34 - 0.24*e;
+        gun.rotation.x = 0.08 + 0.34*e;
+        gun.rotation.z = 0.00 + 0.20*e;
 
-        armL.position.y = -0.32 - 0.16*e;
-        armR.position.y = -0.32 - 0.16*e;
+        armL.position.y = -0.34 - 0.16*e;
+        armR.position.y = -0.34 - 0.16*e;
 
         if(k<1) requestAnimationFrame(anim);
         else finishReload();
@@ -566,75 +702,71 @@
         weapon.reserve -= take;
         updateAmmoUI();
 
-        // reset pose
-        gun.position.y = -0.32;
-        gun.rotation.set(0.08,-0.08,0);
-        armL.position.y = -0.32;
-        armR.position.y = -0.32;
+        gun.position.y = -0.34;
+        gun.rotation.set(0.08,-0.10,0);
+        armL.position.y = -0.34;
+        armR.position.y = -0.34;
 
         weapon.reloading = false;
       }
     }
 
-    // -------- Blocky bots (Minecraft-ish but better)
+    // Enemies (better blocky bots)
     const enemies = [];
     let score = 0;
 
-    function makeBlockBot(){
+    function makeBot(){
       const root = new THREE.Group();
-
-      // colors
       const shirt = new THREE.MeshStandardMaterial({ color:0x2f5fff, roughness:0.9 });
       const pants = new THREE.MeshStandardMaterial({ color:0x2b2f36, roughness:0.95 });
       const skin  = new THREE.MeshStandardMaterial({ color:0xd4a27a, roughness:0.95 });
-      const acc   = new THREE.MeshStandardMaterial({ color:0xff3b3b, roughness:0.85 });
+      const gear  = new THREE.MeshStandardMaterial({ color:0x1b1f26, roughness:0.8, metalness:0.2 });
+      const accent= new THREE.MeshStandardMaterial({ color:0xff3b3b, roughness:0.8 });
 
-      // body parts (blocky)
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.05, 0.45), shirt);
-      torso.position.set(0, 1.30, 0);
-      root.add(torso);
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95,1.10,0.50), shirt);
+      torso.position.set(0, 1.35, 0); root.add(torso);
 
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), skin);
-      head.position.set(0, 2.10, 0);
-      root.add(head);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.58,0.58,0.58), skin);
+      head.position.set(0, 2.18, 0); root.add(head);
 
-      // little “mask” red to pop
-      const face = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.02), acc);
-      face.position.set(0, 2.05, 0.29);
-      root.add(face);
+      // helmet
+      const helmet = new THREE.Mesh(new THREE.BoxGeometry(0.62,0.28,0.62), gear);
+      helmet.position.set(0, 2.40, 0); root.add(helmet);
 
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.90, 0.24), shirt);
-      armL.position.set(-0.62, 1.35, 0);
-      root.add(armL);
+      // face plate
+      const face = new THREE.Mesh(new THREE.BoxGeometry(0.44,0.20,0.02), accent);
+      face.position.set(0, 2.16, 0.30); root.add(face);
 
-      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.90, 0.24), shirt);
-      armR.position.set( 0.62, 1.35, 0);
-      root.add(armR);
+      // backpack
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.60,0.72,0.26), gear);
+      pack.position.set(0, 1.42, -0.38); root.add(pack);
 
-      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.95, 0.28), pants);
-      legL.position.set(-0.18, 0.45, 0);
-      root.add(legL);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.95,0.26), shirt);
+      armL.position.set(-0.66, 1.45, 0); root.add(armL);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.26,0.95,0.26), shirt);
+      armR.position.set( 0.66, 1.45, 0); root.add(armR);
 
-      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.95, 0.28), pants);
-      legR.position.set( 0.18, 0.45, 0);
-      root.add(legR);
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.30,1.00,0.30), pants);
+      legL.position.set(-0.20, 0.48, 0); root.add(legL);
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(0.30,1.00,0.30), pants);
+      legR.position.set( 0.20, 0.48, 0); root.add(legR);
 
-      const parts = [torso, head, face, armL, armR, legL, legR];
+      const parts = [torso, head, helmet, face, pack, armL, armR, legL, legR];
       return { root, parts, armL, armR, legL, legR };
     }
 
     function spawnEnemy(){
-      const bot = makeBlockBot();
+      const bot = makeBot();
 
-      // spawn edges
-      const side = Math.floor(Math.random()*4);
+      const side = (Math.random()*4)|0;
       let x=0,z=0;
-      if(side===0){ x=-90; z=THREE.MathUtils.randFloat(-70,70); }
-      if(side===1){ x= 90; z=THREE.MathUtils.randFloat(-70,70); }
-      if(side===2){ z=-75; x=THREE.MathUtils.randFloat(-85,85); }
-      if(side===3){ z= 75; x=THREE.MathUtils.randFloat(-85,85); }
+      const r = 980;
+      if(side===0){ x=-r; z=THREE.MathUtils.randFloat(-r,r); }
+      if(side===1){ x= r; z=THREE.MathUtils.randFloat(-r,r); }
+      if(side===2){ z=-r; x=THREE.MathUtils.randFloat(-r,r); }
+      if(side===3){ z= r; x=THREE.MathUtils.randFloat(-r,r); }
 
-      bot.root.position.set(x, 0, z);
+      bot.root.position.set(x,0,z);
       scene.add(bot.root);
 
       enemies.push({
@@ -642,29 +774,26 @@
         parts: bot.parts,
         armL: bot.armL, armR: bot.armR,
         legL: bot.legL, legR: bot.legR,
-        hp: 140,
-        speed: THREE.MathUtils.randFloat(1.2, 2.2),
+        hp: 150,
+        speed: THREE.MathUtils.randFloat(1.25, 2.35),
         hitCd: 0,
         t: Math.random()*10
       });
-
-      uiEnemies.textContent = String(enemies.length);
     }
 
     function killEnemy(e){
       scene.remove(e.mesh);
       const i = enemies.indexOf(e);
       if(i>=0) enemies.splice(i,1);
-      uiEnemies.textContent = String(enemies.length);
     }
 
-    // -------- Collision
+    // Collision
     const tmpBox = new THREE.Box3();
     const pBox = new THREE.Box3();
     function collides(nextPos){
       pBox.setFromCenterAndSize(
-        new THREE.Vector3(nextPos.x, 1.0, nextPos.z),
-        new THREE.Vector3(player.radius*2, 2.0, player.radius*2)
+        new THREE.Vector3(nextPos.x, 1.05, nextPos.z),
+        new THREE.Vector3(player.radius*2, 2.1, player.radius*2)
       );
       for(const s of solids){
         tmpBox.setFromObject(s);
@@ -673,7 +802,7 @@
       return false;
     }
 
-    // -------- Menu / Pause logic
+    // State mgmt
     function setState(newState){
       state = newState;
       menu.classList.toggle("show", state===State.MENU);
@@ -688,17 +817,32 @@
       }
     }
 
-    btnPlay.onclick = ()=>{ ensureAudio(); audio.ctx.resume?.(); sfxMenu(); startGame(); };
-    btnPlay2.onclick= ()=>{ ensureAudio(); audio.ctx.resume?.(); sfxMenu(); startGame(); };
-    btnResume.onclick=()=>{ sfxMenu(); setState(State.PLAY); };
-    btnToMenu.onclick=()=>{ sfxMenu(); setState(State.MENU); };
-    btnToMenu2.onclick=()=>{ sfxMenu(); setState(State.MENU); };
+    btnPause.onclick = ()=>{ if(state===State.PLAY) setState(State.PAUSE); };
+    btnMenu.onclick = ()=>{ setState(State.MENU); };
 
-    // -------- Reset / Start
+    btnPlay.onclick = ()=>{ ensureAudio(); audio.ctx.resume?.(); sfx.menu(); startGame(); };
+    btnPlay2.onclick= ()=>{ ensureAudio(); audio.ctx.resume?.(); sfx.menu(); startGame(); };
+    btnResume.onclick=()=>{ sfx.menu(); setState(State.PLAY); };
+    btnToMenu.onclick=()=>{ sfx.menu(); setState(State.MENU); };
+    btnToMenu2.onclick=()=>{ sfx.menu(); setState(State.MENU); };
+
+    // Daytime clock (FNAF style)
+    let night = 1;
+    let hour = 12;
+    let isAM = true;
+    function setClockFromSeconds(s){
+      // 6 minutes = 6 hours (fast “night”)
+      const totalHours = Math.floor(s * (6/360)); // 360s -> 6 hours
+      const h = (12 + totalHours) % 12 || 12;
+      hour = h;
+      isAM = true; // keep AM vibe
+      uiTime.textContent = `${hour} AM`;
+    }
+
+    // Reset/start
     function clearEnemies(){
       for(const e of [...enemies]) killEnemy(e);
     }
-
     function resetGame(){
       clearEnemies();
       score = 0;
@@ -707,25 +851,36 @@
       player.hp = 100;
       uiHP.textContent = "100";
 
-      player.pos.set(0, 1.8, 18);
+      player.pos.set(0, 1.85, 120);
       player.vel.set(0,0,0);
-      player.onGround = false;
+      player.onGround=false;
 
-      yaw = 0; pitch = 0;
+      yaw=0; pitch=0;
 
       weapon.ammoInMag = weapon.magSize;
-      weapon.reserve = 120;
-      weapon.reloading = false;
-      weapon.lastShot = 0;
+      weapon.reserve = 150;
+      weapon.reloading=false;
+      weapon.lastShot=0;
       updateAmmoUI();
-    }
 
+      powerSys.power = 100;
+      uiPower.textContent = "100%";
+      setUsage(1);
+
+      night = 1;
+      uiNight.textContent = String(night);
+      uiTime.textContent = "12 AM";
+    }
     function startGame(){
       resetGame();
       setState(State.PLAY);
     }
 
-    // -------- Keyboard global
+    // Main loop
+    const clock = new THREE.Clock();
+    let spawnTimer = 0;
+    let gameSeconds = 0;
+
     addEventListener("keydown",(e)=>{
       if(e.code==="Escape"){
         if(state===State.PLAY) setState(State.PAUSE);
@@ -733,19 +888,39 @@
       }
     });
 
-    // -------- Main loop
-    const clock = new THREE.Clock();
-    let spawnTimer = 0;
-
     function animate(){
       requestAnimationFrame(animate);
       const dt = Math.min(0.033, clock.getDelta());
 
-      // camera
+      // always face sun disc to camera
+      sunDisc.lookAt(camera.position);
+
       camera.quaternion.setFromEuler(new THREE.Euler(pitch, yaw, 0, "YXZ"));
       camera.position.copy(player.pos);
 
       if(state===State.PLAY){
+        // usage calc
+        const movingKey = keys.has("KeyW")||keys.has("KeyA")||keys.has("KeyS")||keys.has("KeyD");
+        const running = (keys.has("ShiftLeft")||keys.has("ShiftRight")) && movingKey;
+
+        // usage 1 default, 2 moving, 3 running, 4 when reloading
+        let u = 1;
+        if(movingKey) u = 2;
+        if(running) u = 3;
+        if(weapon.reloading) u = 4;
+        setUsage(u);
+
+        // drain power
+        const drain = powerSys.drainBase * powerSys.usage * 60; // tuned
+        powerSys.power = Math.max(0, powerSys.power - drain * dt);
+        uiPower.textContent = `${Math.round(powerSys.power)}%`;
+        if(powerSys.power<=0){
+          // power dead -> slow fire rate / dim exposure a bit
+          renderer.toneMappingExposure = 1.05;
+        } else {
+          renderer.toneMappingExposure = 1.35;
+        }
+
         // movement
         const forward = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
         forward.y=0; forward.normalize();
@@ -759,32 +934,25 @@
         if(keys.has("KeyA")) move.sub(right);
         if(move.lengthSq()>0) move.normalize();
 
-        const running = keys.has("ShiftLeft")||keys.has("ShiftRight");
-        const speed = running ? 7.6 : 5.0;
+        const speed = running ? 8.1 : (movingKey ? 5.2 : 0);
+        player.vel.y -= 18*dt;
 
-        // gravity + jump
-        player.vel.y -= 18 * dt;
         if(player.onGround && keys.has("Space")){
           player.vel.y = 7.2;
-          player.onGround = false;
+          player.onGround=false;
         }
 
-        // horizontal
-        const desired = move.multiplyScalar(speed);
-        player.vel.x = desired.x;
-        player.vel.z = desired.z;
+        player.vel.x = move.x * speed;
+        player.vel.z = move.z * speed;
 
-        // next pos
         const next = player.pos.clone().addScaledVector(player.vel, dt);
 
-        // floor
-        if(next.y<=1.8){
-          next.y=1.8;
+        if(next.y<=1.85){
+          next.y=1.85;
           player.vel.y=0;
           player.onGround=true;
         }
 
-        // collide XZ
         const test = new THREE.Vector3(next.x,next.y,next.z);
         if(!collides(test)){
           player.pos.copy(test);
@@ -796,11 +964,9 @@
           else { player.vel.x=0; player.vel.z=0; }
         }
 
-        // bots AI + animation
+        // enemies AI
         for(const e of enemies){
           e.t += dt*9;
-
-          // walk anim (block swing)
           e.armL.rotation.x = Math.sin(e.t)*0.55;
           e.armR.rotation.x = -Math.sin(e.t)*0.55;
           e.legL.rotation.x = -Math.sin(e.t)*0.45;
@@ -816,33 +982,42 @@
             e.mesh.rotation.y = Math.atan2(toP.x, toP.z);
           }
 
-          // damage close
           e.hitCd -= dt;
-          if(dist < 1.35 && e.hitCd<=0){
+          if(dist < 1.45 && e.hitCd<=0){
             e.hitCd = 0.35;
-            player.hp -= 10;
-            player.hp = Math.max(0, player.hp);
+            player.hp = Math.max(0, player.hp - 10);
             uiHP.textContent = String(player.hp);
-            sfxHit();
+            sfx.hit();
             if(player.hp<=0){
               setState(State.OVER);
             }
           }
         }
 
-        // spawn system
+        // spawn
         spawnTimer += dt;
-        const target = 6 + Math.floor(score/30);
-        if(enemies.length < target && spawnTimer > 0.85){
+        const target = 10 + Math.floor(score/25);
+        if(enemies.length < target && spawnTimer > 0.55){
           spawnTimer = 0;
           spawnEnemy();
-          if(score>40) spawnEnemy();
+          if(score>50) spawnEnemy();
         }
 
-        uiEnemies.textContent = String(enemies.length);
+        // game clock
+        gameSeconds += dt;
+        setClockFromSeconds(gameSeconds);
+
+        // “night ends” at 6 AM (approx 360s)
+        if(gameSeconds >= 360){
+          night++;
+          uiNight.textContent = String(night);
+          gameSeconds = 0;
+          // small reward
+          powerSys.power = Math.min(100, powerSys.power + 20);
+        }
       }
 
-      // viewmodel recoil + bob
+      // recoil + bob (viewmodel)
       weapon.recoilVel += (-weapon.recoil * 16.0) * dt;
       weapon.recoilVel *= Math.pow(0.0002, dt);
       weapon.recoil += weapon.recoilVel * dt;
@@ -852,13 +1027,13 @@
       const bobX = moving ? Math.sin(t*10)*0.012 : 0;
       const bobY = moving ? Math.abs(Math.sin(t*10))*0.012 : 0;
 
-      gun.position.x = 0.18 + bobX;
-      gun.position.y = -0.32 - bobY - weapon.recoil*0.012;
+      gun.position.x = 0.20 + bobX;
+      gun.position.y = -0.34 - bobY - weapon.recoil*0.012;
       gun.rotation.x = 0.08 + weapon.recoil*0.040;
-      gun.rotation.z = 0.00;
+      gun.rotation.z = 0.0;
 
-      armL.position.y = -0.32 - bobY*0.8;
-      armR.position.y = -0.32 - bobY*0.8;
+      armL.position.y = -0.34 - bobY*0.8;
+      armR.position.y = -0.34 - bobY*0.8;
 
       renderer.render(scene, camera);
     }
@@ -869,6 +1044,13 @@
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    });
+
+    // shoot binding
+    addEventListener("mousedown",(e)=>{
+      if(state!==State.PLAY || !isLocked) return;
+      if(e.button!==0) return;
+      shoot();
     });
 
     // init
